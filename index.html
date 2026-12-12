@@ -75,6 +75,8 @@
             border-radius: 12px;
             padding: 16px;
             margin-bottom: 16px;
+        }
+        .settings-box.hidden {
             display: none;
         }
         .settings-box input {
@@ -84,6 +86,7 @@
             margin: 8px 0;
             border: 1px solid var(--border);
             border-radius: 8px;
+            font-size: 1rem;
         }
         .feed-list {
             background: var(--card-bg);
@@ -126,16 +129,19 @@
             </div>
         </div>
         <div class="btn-group">
-            <button class="secondary" onclick="toggleTheme()" title="Icon & Farbe wechseln">🎨</button>
-            <button class="secondary" onclick="toggleSettings()">⚙️ URL</button>
-            <button id="refreshBtn" onclick="fetchFromMake(true)">Aktualisieren</button>
+            <button type="button" class="secondary" onclick="toggleTheme()" title="Icon & Farbe wechseln">🎨</button>
+            <button type="button" class="secondary" onclick="toggleSettings()">⚙️ URL</button>
+            <button type="button" id="refreshBtn" onclick="fetchFromMake(true)">Aktualisieren</button>
         </div>
     </header>
 
     <div id="settings" class="settings-box">
-        <strong>Make Webhook-URL</strong>
+        <strong>Make Webhook-URL einrichten</strong>
+        <p style="font-size: 0.85rem; color: var(--muted); margin: 4px 0;">
+            Füge hier deine Make-Webhook-URL ein. Sie wird nur lokal in deinem Browser gespeichert.
+        </p>
         <input type="url" id="webhookInput" placeholder="https://hook.eu2.make.com/..." />
-        <button onclick="saveUrl()">Speichern & Laden</button>
+        <button type="button" onclick="saveUrl()">Speichern & Laden</button>
     </div>
 
     <div id="status" class="status" style="display:none;"></div>
@@ -171,18 +177,26 @@
     function toggleSettings(forceShow = null) {
         const box = document.getElementById("settings");
         document.getElementById("webhookInput").value = localStorage.getItem(URL_KEY) || "";
-        box.style.display = forceShow !== null ? (forceShow ? "block" : "none") : (box.style.display === "none" ? "block" : "none");
+        if (forceShow === true) {
+            box.classList.remove("hidden");
+        } else if (forceShow === false) {
+            box.classList.add("hidden");
+        } else {
+            box.classList.toggle("hidden");
+        }
     }
 
     function saveUrl() {
         const url = document.getElementById("webhookInput").value.trim();
-        if (!url) return alert("Bitte gib eine gültige URL ein.");
+        if (!url) {
+            alert("Bitte gib eine gültige URL ein.");
+            return;
+        }
         localStorage.setItem(URL_KEY, url);
         toggleSettings(false);
         fetchFromMake(true);
     }
 
-    // Hilfsfunktion: Entfernt rohe HTML-Tags und Code-Reste aus Texten
     function cleanHtmlText(rawText) {
         if (!rawText) return "";
         const temp = document.createElement("div");
@@ -216,7 +230,6 @@
             const description = cleanHtmlText(rawDesc);
             const pubDateRaw = item.querySelector("pubDate")?.textContent || "";
 
-            // Doppelte Einträge (gleicher Link oder gleicher Titel) überspringen
             const uniqueKey = (link !== "#" ? link : title).toLowerCase();
             if (seen.has(uniqueKey)) return;
             seen.add(uniqueKey);
@@ -277,7 +290,7 @@
 
         if (!webhookUrl) {
             statusEl.style.display = "block";
-            statusEl.textContent = "Bitte hinterlege oben über '⚙️ URL' deinen Make-Webhook.";
+            statusEl.textContent = "Bitte trage oben in das Feld deinen Make-Webhook ein.";
             toggleSettings(true);
             return;
         }
@@ -322,12 +335,19 @@
 
     applyTheme(localStorage.getItem(THEME_KEY) || "blue");
 
+    const savedUrl = localStorage.getItem(URL_KEY);
+    if (!savedUrl) {
+        toggleSettings(true);
+    } else {
+        toggleSettings(false);
+    }
+
     const cachedXml = localStorage.getItem(CACHE_KEY);
     if (cachedXml) {
         renderXml(cachedXml);
         updateSyncLabel();
         fetchFromMake(false);
-    } else {
+    } else if (savedUrl) {
         fetchFromMake(false);
     }
 </script>

@@ -76,9 +76,7 @@
             padding: 16px;
             margin-bottom: 16px;
         }
-        .settings-box.hidden {
-            display: none;
-        }
+        .settings-box.hidden { display: none; }
         .settings-box input {
             width: 100%;
             box-sizing: border-box;
@@ -110,7 +108,7 @@
             color: #475569;
             margin: 0;
             display: -webkit-box;
-            -webkit-line-clamp: 2;
+            -webkit-line-clamp: 3;
             -webkit-box-orient: vertical;
             overflow: hidden;
         }
@@ -197,19 +195,35 @@
         fetchFromMake(true);
     }
 
-    function cleanHtmlText(rawText) {
+    // Dekodiert doppelt verpackte HTML-Entities (&lt;p&gt;) und entfernt alle Tags
+    function stripAllMarkup(rawText) {
         if (!rawText) return "";
-        const temp = document.createElement("div");
-        temp.innerHTML = rawText;
-        let text = temp.textContent || temp.innerText || "";
-        return text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+        let text = rawText;
+        const decoder = document.createElement("textarea");
+        for (let i = 0; i < 3; i++) {
+            decoder.innerHTML = text;
+            text = decoder.value;
+        }
+        const div = document.createElement("div");
+        div.innerHTML = text;
+        const plain = div.textContent || div.innerText || "";
+        return plain.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
     }
 
     function renderXml(xmlText) {
         const statusEl = document.getElementById("status");
         const feedEl = document.getElementById("feed");
+
+        // Falls doppelt verpacktes XML (&lt;rss...&gt;) geliefert wurde, erst entpacken
+        let cleanXml = xmlText.trim();
+        if (cleanXml.startsWith("&lt;")) {
+            const dec = document.createElement("textarea");
+            dec.innerHTML = cleanXml;
+            cleanXml = dec.value;
+        }
+
         const parser = new DOMParser();
-        const xmlDoc = parser.parseFromString(xmlText, "text/xml");
+        const xmlDoc = parser.parseFromString(cleanXml, "text/xml");
         const items = xmlDoc.querySelectorAll("item");
 
         feedEl.innerHTML = "";
@@ -224,10 +238,10 @@
 
         items.forEach(item => {
             const rawTitle = item.querySelector("title")?.textContent || "Ohne Titel";
-            const title = cleanHtmlText(rawTitle) || "Ohne Titel";
+            const title = stripAllMarkup(rawTitle) || "Ohne Titel";
             const link = (item.querySelector("link")?.textContent || "#").trim();
             const rawDesc = item.querySelector("description")?.textContent || "";
-            const description = cleanHtmlText(rawDesc);
+            const description = stripAllMarkup(rawDesc);
             const pubDateRaw = item.querySelector("pubDate")?.textContent || "";
 
             const uniqueKey = (link !== "#" ? link : title).toLowerCase();

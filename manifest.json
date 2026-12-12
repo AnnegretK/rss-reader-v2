@@ -1,0 +1,23 @@
+{
+  "name": "Mein News-Feed",
+  "short_name": "News-Feed",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f4f6f9",
+  "theme_color": "#6366f1",
+  "icons": [
+    {
+      "src": "./icon-blau.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-grau.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
+

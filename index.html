@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mein Zeitverzögerter RSS-Reader</title>
+    <link rel="manifest" href="manifest.json">
+    <link id="favicon" rel="icon" type="image/png" href="./icon-blau.png">
+    <link id="appleIcon" rel="apple-touch-icon" href="./icon-blau.png">
+    <meta id="themeColorMeta" name="theme-color" content="#6366f1">
+    <style>
+        :root {
+            --bg: #f4f6f9;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+            --muted: #64748b;
+            --accent: #6366f1;
+            --border: #e2e8f0;
+        }
+        body.theme-gray {
+            --accent: #334155;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 16px;
+            line-height: 1.5;
+        }
+        .container { max-width: 800px; margin: 0 auto; }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--border);
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .brand img {
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+            transition: transform 0.15s;
+        }
+        .brand img:hover { transform: scale(1.05); }
+        h1 { font-size: 1.3rem; margin: 0; }
+        .sub-info { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+        .btn-group { display: flex; gap: 8px; }
+        button {
+            background-color: var(--accent);
+            color: white;
+            border: none;
+            padding: 8px 13px;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        button.secondary { background-color: #e2e8f0; color: var(--text); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .settings-box {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 16px;
+            display: none;
+        }
+        .settings-box input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 10px;
+            margin: 8px 0;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+        }
+        .feed-list {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        .feed-item {
+            padding: 14px 18px;
+            border-bottom: 1px solid var(--border);
+            transition: background 0.15s;
+        }
+        .feed-item:last-child { border-bottom: none; }
+        .feed-item:hover { background: #f8fafc; }
+        .item-meta { font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+        .item-title { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px 0; }
+        .item-title a { color: var(--text); text-decoration: none; }
+        .item-title a:hover { color: var(--accent); }
+        .item-desc {
+            font-size: 0.9rem;
+            color: #475569;
+            margin: 0;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .status { text-align: center; padding: 30px; color: var(--muted); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div class="brand">
+            <img id="appLogo" src="./icon-blau.png" alt="App Icon" title="Klicken zum Farbwechsel" onclick="toggleTheme()">
+            <div>
+                <h1>Mein News-Feed</h1>
+                <div id="lastSync" class="sub-info">Noch nicht synchronisiert</div>
+            </div>
+        </div>
+        <div class="btn-group">
+            <button class="secondary" onclick="toggleTheme()" title="Icon & Farbe wechseln">🎨</button>
+            <button class="secondary" onclick="toggleSettings()">⚙️ URL</button>
+            <button id="refreshBtn" onclick="fetchFromMake(true)">Aktualisieren</button>
+        </div>
+    </header>
+
+    <div id="settings" class="settings-box">
+        <strong>Make Webhook-URL</strong>
+        <input type="url" id="webhookInput" placeholder="https://hook.eu2.make.com/..." />
+        <button onclick="saveUrl()">Speichern & Laden</button>
+    </div>
+
+    <div id="status" class="status" style="display:none;"></div>
+    <div id="feed" class="feed-list"></div>
+</div>
+
+<script>
+    const URL_KEY = "my_make_rss_webhook";
+    const CACHE_KEY = "my_make_rss_cache";
+    const TIME_KEY = "my_make_rss_last_fetch";
+    const THEME_KEY = "my_make_rss_theme";
+    const COOLDOWN_MINUTES = 15;
+
+    function applyTheme(theme) {
+        const isGray = theme === "gray";
+        document.body.classList.toggle("theme-gray", isGray);
+        const iconFile = isGray ? "./icon-grau.png" : "./icon-blau.png";
+        const themeColor = isGray ? "#334155" : "#6366f1";
+
+        document.getElementById("appLogo").src = iconFile;
+        document.getElementById("favicon").href = iconFile;
+        document.getElementById("appleIcon").href = iconFile;
+        document.getElementById("themeColorMeta").content = themeColor;
+    }
+
+    function toggleTheme() {
+        const current = localStorage.getItem(THEME_KEY) || "blue";
+        const next = current === "blue" ? "gray" : "blue";
+        localStorage.setItem(THEME_KEY, next);
+        applyTheme(next);
+    }
+
+    function toggleSettings(forceShow = null) {
+        const box = document.getElementById("settings");
+        document.getElementById("webhookInput").value = localStorage.getItem(URL_KEY) || "";
+        box.style.display = forceShow !== null ? (forceShow ? "block" : "none") : (box.style.display === "none" ? "block" : "none");
+    }
+
+    function saveUrl() {
+        const url = document.getElementById("webhookInput").value.trim();
+        if (!url) return alert("Bitte gib eine gültige URL ein.");
+        localStorage.setItem(URL_KEY, url);
+        toggleSettings(false);
+        fetchFromMake(true);
+    }
+
+    function renderXml(xmlText) {
+        const statusEl = document.getElementById("status");
+        const feedEl = document.getElementById("feed");
+        const parser = new DOMParser();
+        const xmlDoc = parser.parseFromString(xmlText, "text/xml");
+        const items = xmlDoc.querySelectorAll("item");
+
+        feedEl.innerHTML = "";
+        if (items.length === 0) {
+            statusEl.style.display = "block";
+            statusEl.textContent = "Aktuell sind keine freigegebenen Artikel vorhanden.";
+            return;
+        }
+        statusEl.style.display = "none";
+
+        items.forEach(item => {
+            const title = item.querySelector("title")?.textContent || "Ohne Titel";
+            const link = item.querySelector("link")?.textContent || "#";
+            const description = item.querySelector("description")?.textContent || "";
+            const pubDateRaw = item.querySelector("pubDate")?.textContent || "";
+
+            let formattedDate = pubDateRaw;
+            if (pubDateRaw) {
+                const d = new Date(pubDateRaw);
+                if (!isNaN(d)) {
+                    formattedDate = d.toLocaleString("de-DE", {
+                        day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
+                    }) + " Uhr";
+                }
+            }
+
+            const row = document.createElement("div");
+            row.className = "feed-item";
+            row.innerHTML = `
+                <div class="item-meta">${formattedDate}</div>
+                <div class="item-title"><a href="${link}" target="_blank" rel="noopener">${title}</a></div>
+                <p class="item-desc">${description}</p>
+            `;
+            feedEl.appendChild(row);
+        });
+    }
+
+    async function fetchFromMake(manualClick = false) {
+        const webhookUrl = localStorage.getItem(URL_KEY);
+        const statusEl = document.getElementById("status");
+        const lastFetch = parseInt(localStorage.getItem(TIME_KEY) || "0", 10);
+        const minutesPassed = (Date.now() - lastFetch) / 60000;
+
+        if (!webhookUrl) {
+            statusEl.style.display = "block";
+            statusEl.textContent = "Bitte hinterlege oben über '⚙️ URL' deinen Make-Webhook.";
+            toggleSettings(true);
+            return;
+        }
+
+        if (minutesPassed < COOLDOWN_MINUTES && localStorage.getItem(CACHE_KEY)) {
+            if (manualClick) {
+                const wait = Math.ceil(COOLDOWN_MINUTES - minutesPassed);
+                alert(`Credit-Schutz aktiv: Letzter Abruf war vor ${Math.floor(minutesPassed)} Min. Nächster Abruf in ${wait} Min. möglich.`);
+            }
+            return;
+        }
+
+        const btn = document.getElementById("refreshBtn");
+        btn.disabled = true;
+        btn.textContent = "Lädt...";
+
+        try {
+            const response = await fetch(webhookUrl);
+            if (!response.ok) throw new Error("Fehler beim Abrufen");
+            const xmlText = await response.text();
+
+            localStorage.setItem(CACHE_KEY, xmlText);
+            localStorage.setItem(TIME_KEY, Date.now().toString());
+            updateSyncLabel();
+            renderXml(xmlText);
+        } catch (error) {
+            statusEl.style.display = "block";
+            statusEl.textContent = "Fehler: " + error.message;
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "Aktualisieren";
+        }
+    }
+
+    function updateSyncLabel() {
+        const lastFetch = parseInt(localStorage.getItem(TIME_KEY) || "0", 10);
+        if (!lastFetch) return;
+        const d = new Date(lastFetch);
+        document.getElementById("lastSync").textContent =
+            "Stand: " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr (aus Cache)";
+    }
+
+    applyTheme(localStorage.getItem(THEME_KEY) || "blue");
+
+    const cachedXml = localStorage.getItem(CACHE_KEY);
+    if (cachedXml) {
+        renderXml(cachedXml);
+        updateSyncLabel();
+        fetchFromMake(false);
+    } else {
+        fetchFromMake(false);
+    }
+</script>
+
+</body>
+</html>

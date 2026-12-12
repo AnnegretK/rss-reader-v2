@@ -182,6 +182,15 @@
         fetchFromMake(true);
     }
 
+    // Hilfsfunktion: Entfernt rohe HTML-Tags und Code-Reste aus Texten
+    function cleanHtmlText(rawText) {
+        if (!rawText) return "";
+        const temp = document.createElement("div");
+        temp.innerHTML = rawText;
+        let text = temp.textContent || temp.innerText || "";
+        return text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    }
+
     function renderXml(xmlText) {
         const statusEl = document.getElementById("status");
         const feedEl = document.getElementById("feed");
@@ -195,13 +204,22 @@
             statusEl.textContent = "Aktuell sind keine freigegebenen Artikel vorhanden.";
             return;
         }
-        statusEl.style.display = "none";
+
+        const seen = new Set();
+        let renderedCount = 0;
 
         items.forEach(item => {
-            const title = item.querySelector("title")?.textContent || "Ohne Titel";
-            const link = item.querySelector("link")?.textContent || "#";
-            const description = item.querySelector("description")?.textContent || "";
+            const rawTitle = item.querySelector("title")?.textContent || "Ohne Titel";
+            const title = cleanHtmlText(rawTitle) || "Ohne Titel";
+            const link = (item.querySelector("link")?.textContent || "#").trim();
+            const rawDesc = item.querySelector("description")?.textContent || "";
+            const description = cleanHtmlText(rawDesc);
             const pubDateRaw = item.querySelector("pubDate")?.textContent || "";
+
+            // Doppelte Einträge (gleicher Link oder gleicher Titel) überspringen
+            const uniqueKey = (link !== "#" ? link : title).toLowerCase();
+            if (seen.has(uniqueKey)) return;
+            seen.add(uniqueKey);
 
             let formattedDate = pubDateRaw;
             if (pubDateRaw) {
@@ -215,13 +233,40 @@
 
             const row = document.createElement("div");
             row.className = "feed-item";
-            row.innerHTML = `
-                <div class="item-meta">${formattedDate}</div>
-                <div class="item-title"><a href="${link}" target="_blank" rel="noopener">${title}</a></div>
-                <p class="item-desc">${description}</p>
-            `;
+
+            const metaDiv = document.createElement("div");
+            metaDiv.className = "item-meta";
+            metaDiv.textContent = formattedDate;
+
+            const titleDiv = document.createElement("div");
+            titleDiv.className = "item-title";
+            const a = document.createElement("a");
+            a.href = link;
+            a.target = "_blank";
+            a.rel = "noopener";
+            a.textContent = title;
+            titleDiv.appendChild(a);
+
+            row.appendChild(metaDiv);
+            row.appendChild(titleDiv);
+
+            if (description) {
+                const descP = document.createElement("p");
+                descP.className = "item-desc";
+                descP.textContent = description;
+                row.appendChild(descP);
+            }
+
             feedEl.appendChild(row);
+            renderedCount++;
         });
+
+        if (renderedCount === 0) {
+            statusEl.style.display = "block";
+            statusEl.textContent = "Aktuell sind keine freigegebenen Artikel vorhanden.";
+        } else {
+            statusEl.style.display = "none";
+        }
     }
 
     async function fetchFromMake(manualClick = false) {

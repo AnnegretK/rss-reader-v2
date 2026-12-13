@@ -336,19 +336,11 @@
 
         document.getElementById("webhookInput").value = localStorage.getItem(URL_KEY) || "";
 
-        if (forceShow === true) {
+        if (forceShow === true) box.classList.remove("hidden");
 
-            box.classList.remove("hidden");
+        else if (forceShow === false) box.classList.add("hidden");
 
-        } else if (forceShow === false) {
-
-            box.classList.add("hidden");
-
-        } else {
-
-            box.classList.toggle("hidden");
-
-        }
+        else box.classList.toggle("hidden");
 
     }
 
@@ -366,37 +358,97 @@
 
         localStorage.setItem(URL_KEY, url);
 
+        localStorage.removeItem(CACHE_KEY);
+
+        localStorage.removeItem(TIME_KEY);
+
         toggleSettings(false);
 
         fetchFromMake(true);
 
     }
 
-    // Dekodiert doppelt verpackte HTML-Entities (&lt;p&gt;) und entfernt alle Tags
+    function cleanText(raw) {
 
-    function stripAllMarkup(rawText) {
+        if (!raw) return "";
 
-        if (!rawText) return "";
+        // CDATA-Klammern entfernen
 
-        let text = rawText;
+        let text = raw.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, "$1");
 
-        const decoder = document.createElement("textarea");
+        // HTML-Entities dekodieren
+
+        const dec = document.createElement("textarea");
 
         for (let i = 0; i < 3; i++) {
 
-            decoder.innerHTML = text;
+            dec.innerHTML = text;
 
-            text = decoder.value;
+            text = dec.value;
 
         }
+
+        // Alle verbliebenen XML/HTML-Tags entfernen
 
         const div = document.createElement("div");
 
         div.innerHTML = text;
 
-        const plain = div.textContent || div.innerText || "";
+        return (div.textContent || div.innerText || "")
 
-        return plain.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+            .replace(/<[^>]*>/g, " ")
+
+            .replace(/\s+/g, " ")
+
+            .trim();
+
+    }
+
+    function extractTag(block, tagName) {
+
+        const regex = new RegExp(`<${tagName}[^>]*>([\\s\\S]*?)<\\/${tagName}>`, "i");
+
+        const match = block.match(regex);
+
+        return match ? match[1].trim() : "";
+
+    }
+
+    function extractLink(block) {
+
+        // 1. Klassisches <link>https://...</link>
+
+        const linkContent = cleanText(extractTag(block, "link"));
+
+        if (linkContent.startsWith("http")) return linkContent;
+
+        // 2. Atom <link href="https://..."/>
+
+        const hrefMatch = block.match(/<link[^>]+href=["'](https?:\/\/[^"']+)["']/i);
+
+        if (hrefMatch) return hrefMatch[1].trim();
+
+        // 3. <guid>https://...</guid>
+
+        const guidContent = cleanText(extractTag(block, "guid"));
+
+        if (guidContent.startsWith("http")) return guidContent;
+
+        // 4. Erste gefundene http-URL im Item
+
+        const anyUrl = block.match(/https?:\/\/[^\s"'<>]+/);
+
+        return anyUrl ? anyUrl[0].trim() : "";
+
+    }
+
+    function openExternal(url, event) {
+
+        if (event) event.preventDefault();
+
+        if (!url) return;
+
+        window.open(url, "_blank", "noopener,noreferrer");
 
     }
 
@@ -406,41 +458,37 @@
 
         const feedEl = document.getElementById("feed");
 
-        // Falls doppelt verpacktes XML geliefert wurde, komplett entpacken
+        // Falls doppelt verpackt, entpacken
 
-        let cleanXml = xmlText.trim();
+        let raw = xmlText.trim();
 
-        if (cleanXml.includes("&lt;rss") || cleanXml.includes("&lt;feed") || cleanXml.includes("&lt;item")) {
+        if (raw.includes("&lt;")) {
 
             const dec = document.createElement("textarea");
 
-            dec.innerHTML = cleanXml;
+            dec.innerHTML = raw;
 
-            cleanXml = dec.value;
+            raw = dec.value;
 
         }
 
-        const parser = new DOMParser();
+        // Alle <item> oder <entry> Blöcke direkt per Regex extrahieren
 
-        const xmlDoc = parser.parseFromString(cleanXml, "text/xml");
+        let blocks = raw.match(/<item[\s\S]*?<\/item>/gi) || [];
 
-        // Unterstützt sowohl RSS (<item>) als auch Atom (<entry>)
+        if (blocks.length === 0) {
 
-        let items = Array.from(xmlDoc.querySelectorAll("item"));
-
-        if (items.length === 0) {
-
-            items = Array.from(xmlDoc.querySelectorAll("entry"));
+            blocks = raw.match(/<entry[\s\S]*?<\/entry>/gi) || [];
 
         }
 
         feedEl.innerHTML = "";
 
-        if (items.length === 0) {
+        if (blocks.length === 0) {
 
             statusEl.style.display = "block";
 
-            statusEl.textContent = "Keine Artikel gefunden. Rohdaten-Anfang: " + cleanXml.substring(0, 120);
+            statusEl.textContent = "Aktuell sind keine freigegebenen Artikel vorhanden.";
 
             return;
 
@@ -450,77 +498,31 @@
 
         let renderedCount = 0;
 
-        items.forEach(item => {
+        blocks.forEach(block => {
 
-            const rawTitle = item.querySelector("title")?.textContent || "Ohne Titel";
+            const title = cleanText(extractTag(block, "title")) || "Ohne Titel";
 
-            const title = stripAllMarkup(rawTitle) || "Ohne Titel";
+            const link = extractLink(block);
 
-            // Erkennt <link>URL</link>, <link href="URL"/> und <guid isPermaLink="true">URL</guid>
+            const description = cleanText(
 
-            let link = "";
+                extractTag(block, "description") ||
 
-            const linkNodes = item.querySelectorAll("link");
+                extractTag(block, "summary") ||
 
-            for (const node of linkNodes) {
+                extractTag(block, "content")
 
-                const href = node.getAttribute("href");
+            );
 
-                const txt = node.textContent?.trim();
+            const pubDateRaw = cleanText(
 
-                const rel = node.getAttribute("rel");
+                extractTag(block, "pubDate") ||
 
-                if (href && (!rel || rel === "alternate")) {
+                extractTag(block, "published") ||
 
-                    link = href.trim();
+                extractTag(block, "updated")
 
-                    break;
-
-                }
-
-                if (txt && txt.startsWith("http")) {
-
-                    link = txt;
-
-                    break;
-
-                }
-
-            }
-
-            if (!link) {
-
-                const guid = item.querySelector("guid")?.textContent?.trim() || "";
-
-                if (guid.startsWith("http")) link = guid;
-
-            }
-
-            // Unterstützt <description>, <summary> und <content>
-
-            const rawDesc =
-
-                item.querySelector("description")?.textContent ||
-
-                item.querySelector("summary")?.textContent ||
-
-                item.querySelector("content")?.textContent ||
-
-                "";
-
-            const description = stripAllMarkup(rawDesc);
-
-            // Unterstützt <pubDate>, <published> und <updated>
-
-            const pubDateRaw =
-
-                item.querySelector("pubDate")?.textContent ||
-
-                item.querySelector("published")?.textContent ||
-
-                item.querySelector("updated")?.textContent ||
-
-                "";
+            );
 
             const uniqueKey = (link || title).toLowerCase();
 
@@ -550,11 +552,17 @@
 
             row.className = "feed-item";
 
-            const metaDiv = document.createElement("div");
+            if (formattedDate) {
 
-            metaDiv.className = "item-meta";
+                const metaDiv = document.createElement("div");
 
-            metaDiv.textContent = formattedDate;
+                metaDiv.className = "item-meta";
+
+                metaDiv.textContent = formattedDate;
+
+                row.appendChild(metaDiv);
+
+            }
 
             const titleDiv = document.createElement("div");
 
@@ -566,11 +574,9 @@
 
                 a.href = link;
 
-                a.target = "_blank";
-
-                a.rel = "noopener noreferrer";
-
                 a.textContent = title;
+
+                a.onclick = (e) => openExternal(link, e);
 
                 titleDiv.appendChild(a);
 
@@ -579,8 +585,6 @@
                 titleDiv.textContent = title;
 
             }
-
-            row.appendChild(metaDiv);
 
             row.appendChild(titleDiv);
 
@@ -596,21 +600,17 @@
 
             }
 
-            // Zusätzlicher gut sichtbarer Link unter dem Text
-
             if (link) {
 
                 const readMore = document.createElement("a");
 
                 readMore.href = link;
 
-                readMore.target = "_blank";
-
-                readMore.rel = "noopener noreferrer";
-
                 readMore.textContent = "Artikel im Browser öffnen ↗";
 
                 readMore.style.cssText = "display:inline-block; margin-top:8px; font-size:0.85rem; font-weight:600; color:var(--accent); text-decoration:none;";
+
+                readMore.onclick = (e) => openExternal(link, e);
 
                 row.appendChild(readMore);
 
@@ -631,7 +631,6 @@
         }
 
     }
-
 
     async function fetchFromMake(manualClick = false) {
 
@@ -725,15 +724,9 @@
 
     const savedUrl = localStorage.getItem(URL_KEY);
 
-    if (!savedUrl) {
+    if (!savedUrl) toggleSettings(true);
 
-        toggleSettings(true);
-
-    } else {
-
-        toggleSettings(false);
-
-    }
+    else toggleSettings(false);
 
     const cachedXml = localStorage.getItem(CACHE_KEY);
 
@@ -756,3 +749,4 @@
 </body>
 
 </html>
+

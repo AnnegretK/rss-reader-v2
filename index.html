@@ -1,370 +1,758 @@
 <!DOCTYPE html>
+
 <html lang="de">
+
 <head>
+
     <meta charset="UTF-8">
+
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>Mein Zeitverzögerter RSS-Reader</title>
+
     <link rel="manifest" href="manifest.json">
+
     <link id="favicon" rel="icon" type="image/png" href="./icon-blau.png">
+
     <link id="appleIcon" rel="apple-touch-icon" href="./icon-blau.png">
+
     <meta id="themeColorMeta" name="theme-color" content="#6366f1">
+
     <style>
+
         :root {
+
             --bg: #f4f6f9;
+
             --card-bg: #ffffff;
+
             --text: #1e293b;
+
             --muted: #64748b;
+
             --accent: #6366f1;
+
             --border: #e2e8f0;
+
         }
+
         body.theme-gray {
+
             --accent: #334155;
+
         }
+
         body {
+
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
             background-color: var(--bg);
+
             color: var(--text);
+
             margin: 0;
+
             padding: 16px;
+
             line-height: 1.5;
+
         }
+
         .container { max-width: 800px; margin: 0 auto; }
+
         header {
+
             display: flex;
+
             justify-content: space-between;
+
             align-items: center;
+
             margin-bottom: 16px;
+
             padding-bottom: 12px;
+
             border-bottom: 1px solid var(--border);
+
             flex-wrap: wrap;
+
             gap: 10px;
+
         }
+
         .brand {
+
             display: flex;
+
             align-items: center;
+
             gap: 12px;
+
         }
+
         .brand img {
+
             width: 44px;
+
             height: 44px;
+
             border-radius: 10px;
+
             cursor: pointer;
+
             box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+
             transition: transform 0.15s;
+
         }
+
         .brand img:hover { transform: scale(1.05); }
+
         h1 { font-size: 1.3rem; margin: 0; }
+
         .sub-info { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+
         .btn-group { display: flex; gap: 8px; }
+
         button {
+
             background-color: var(--accent);
+
             color: white;
+
             border: none;
+
             padding: 8px 13px;
+
             border-radius: 8px;
+
             font-weight: 600;
+
             font-size: 0.9rem;
+
             cursor: pointer;
+
             transition: background-color 0.2s;
+
         }
+
         button.secondary { background-color: #e2e8f0; color: var(--text); }
+
         button:disabled { opacity: 0.5; cursor: not-allowed; }
+
         .settings-box {
+
             background: var(--card-bg);
+
             border: 1px solid var(--border);
+
             border-radius: 12px;
+
             padding: 16px;
+
             margin-bottom: 16px;
+
         }
+
         .settings-box.hidden { display: none; }
+
         .settings-box input {
+
             width: 100%;
+
             box-sizing: border-box;
+
             padding: 10px;
+
             margin: 8px 0;
+
             border: 1px solid var(--border);
+
             border-radius: 8px;
+
             font-size: 1rem;
+
         }
+
         .feed-list {
+
             background: var(--card-bg);
+
             border: 1px solid var(--border);
+
             border-radius: 12px;
+
             overflow: hidden;
+
         }
+
         .feed-item {
+
             padding: 14px 18px;
+
             border-bottom: 1px solid var(--border);
+
             transition: background 0.15s;
+
         }
+
         .feed-item:last-child { border-bottom: none; }
+
         .feed-item:hover { background: #f8fafc; }
+
         .item-meta { font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+
         .item-title { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px 0; }
+
         .item-title a { color: var(--text); text-decoration: none; }
+
         .item-title a:hover { color: var(--accent); }
+
         .item-desc {
+
             font-size: 0.9rem;
+
             color: #475569;
+
             margin: 0;
+
             display: -webkit-box;
+
             -webkit-line-clamp: 3;
+
             -webkit-box-orient: vertical;
+
             overflow: hidden;
+
         }
+
         .status { text-align: center; padding: 30px; color: var(--muted); }
+
     </style>
+
 </head>
+
 <body>
 
 <div class="container">
+
     <header>
+
         <div class="brand">
+
             <img id="appLogo" src="./icon-blau.png" alt="App Icon" title="Klicken zum Farbwechsel" onclick="toggleTheme()">
+
             <div>
+
                 <h1>Mein News-Feed</h1>
+
                 <div id="lastSync" class="sub-info">Noch nicht synchronisiert</div>
+
             </div>
+
         </div>
+
         <div class="btn-group">
+
             <button type="button" class="secondary" onclick="toggleTheme()" title="Icon & Farbe wechseln">🎨</button>
+
             <button type="button" class="secondary" onclick="toggleSettings()">⚙️ URL</button>
+
             <button type="button" id="refreshBtn" onclick="fetchFromMake(true)">Aktualisieren</button>
+
         </div>
+
     </header>
 
     <div id="settings" class="settings-box">
+
         <strong>Make Webhook-URL einrichten</strong>
+
         <p style="font-size: 0.85rem; color: var(--muted); margin: 4px 0;">
+
             Füge hier deine Make-Webhook-URL ein. Sie wird nur lokal in deinem Browser gespeichert.
+
         </p>
+
         <input type="url" id="webhookInput" placeholder="https://hook.eu2.make.com/..." />
+
         <button type="button" onclick="saveUrl()">Speichern & Laden</button>
+
     </div>
 
     <div id="status" class="status" style="display:none;"></div>
+
     <div id="feed" class="feed-list"></div>
+
 </div>
 
 <script>
+
     const URL_KEY = "my_make_rss_webhook";
+
     const CACHE_KEY = "my_make_rss_cache";
+
     const TIME_KEY = "my_make_rss_last_fetch";
+
     const THEME_KEY = "my_make_rss_theme";
+
     const COOLDOWN_MINUTES = 15;
 
     function applyTheme(theme) {
+
         const isGray = theme === "gray";
+
         document.body.classList.toggle("theme-gray", isGray);
+
         const iconFile = isGray ? "./icon-grau.png" : "./icon-blau.png";
+
         const themeColor = isGray ? "#334155" : "#6366f1";
 
         document.getElementById("appLogo").src = iconFile;
+
         document.getElementById("favicon").href = iconFile;
+
         document.getElementById("appleIcon").href = iconFile;
+
         document.getElementById("themeColorMeta").content = themeColor;
+
     }
 
     function toggleTheme() {
+
         const current = localStorage.getItem(THEME_KEY) || "blue";
+
         const next = current === "blue" ? "gray" : "blue";
+
         localStorage.setItem(THEME_KEY, next);
+
         applyTheme(next);
+
     }
 
     function toggleSettings(forceShow = null) {
+
         const box = document.getElementById("settings");
+
         document.getElementById("webhookInput").value = localStorage.getItem(URL_KEY) || "";
+
         if (forceShow === true) {
+
             box.classList.remove("hidden");
+
         } else if (forceShow === false) {
+
             box.classList.add("hidden");
+
         } else {
+
             box.classList.toggle("hidden");
+
         }
+
     }
 
     function saveUrl() {
+
         const url = document.getElementById("webhookInput").value.trim();
+
         if (!url) {
+
             alert("Bitte gib eine gültige URL ein.");
+
             return;
+
         }
+
         localStorage.setItem(URL_KEY, url);
+
         toggleSettings(false);
+
         fetchFromMake(true);
+
     }
 
     // Dekodiert doppelt verpackte HTML-Entities (&lt;p&gt;) und entfernt alle Tags
+
     function stripAllMarkup(rawText) {
+
         if (!rawText) return "";
+
         let text = rawText;
+
         const decoder = document.createElement("textarea");
+
         for (let i = 0; i < 3; i++) {
+
             decoder.innerHTML = text;
+
             text = decoder.value;
+
         }
+
         const div = document.createElement("div");
+
         div.innerHTML = text;
+
         const plain = div.textContent || div.innerText || "";
+
         return plain.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+
     }
 
     function renderXml(xmlText) {
+
         const statusEl = document.getElementById("status");
+
         const feedEl = document.getElementById("feed");
 
-        // Falls doppelt verpacktes XML (&lt;rss...&gt;) geliefert wurde, erst entpacken
+        // Falls doppelt verpacktes XML geliefert wurde, komplett entpacken
+
         let cleanXml = xmlText.trim();
-        if (cleanXml.startsWith("&lt;")) {
+
+        if (cleanXml.includes("&lt;rss") || cleanXml.includes("&lt;feed") || cleanXml.includes("&lt;item")) {
+
             const dec = document.createElement("textarea");
+
             dec.innerHTML = cleanXml;
+
             cleanXml = dec.value;
+
         }
 
         const parser = new DOMParser();
+
         const xmlDoc = parser.parseFromString(cleanXml, "text/xml");
-        const items = xmlDoc.querySelectorAll("item");
+
+        // Unterstützt sowohl RSS (<item>) als auch Atom (<entry>)
+
+        let items = Array.from(xmlDoc.querySelectorAll("item"));
+
+        if (items.length === 0) {
+
+            items = Array.from(xmlDoc.querySelectorAll("entry"));
+
+        }
 
         feedEl.innerHTML = "";
+
         if (items.length === 0) {
+
             statusEl.style.display = "block";
-            statusEl.textContent = "Aktuell sind keine freigegebenen Artikel vorhanden.";
+
+            statusEl.textContent = "Keine Artikel gefunden. Rohdaten-Anfang: " + cleanXml.substring(0, 120);
+
             return;
+
         }
 
         const seen = new Set();
+
         let renderedCount = 0;
 
         items.forEach(item => {
-            const rawTitle = item.querySelector("title")?.textContent || "Ohne Titel";
-            const title = stripAllMarkup(rawTitle) || "Ohne Titel";
-            const link = (item.querySelector("link")?.textContent || "#").trim();
-            const rawDesc = item.querySelector("description")?.textContent || "";
-            const description = stripAllMarkup(rawDesc);
-            const pubDateRaw = item.querySelector("pubDate")?.textContent || "";
 
-            const uniqueKey = (link !== "#" ? link : title).toLowerCase();
+            const rawTitle = item.querySelector("title")?.textContent || "Ohne Titel";
+
+            const title = stripAllMarkup(rawTitle) || "Ohne Titel";
+
+            // Erkennt <link>URL</link>, <link href="URL"/> und <guid isPermaLink="true">URL</guid>
+
+            let link = "";
+
+            const linkNodes = item.querySelectorAll("link");
+
+            for (const node of linkNodes) {
+
+                const href = node.getAttribute("href");
+
+                const txt = node.textContent?.trim();
+
+                const rel = node.getAttribute("rel");
+
+                if (href && (!rel || rel === "alternate")) {
+
+                    link = href.trim();
+
+                    break;
+
+                }
+
+                if (txt && txt.startsWith("http")) {
+
+                    link = txt;
+
+                    break;
+
+                }
+
+            }
+
+            if (!link) {
+
+                const guid = item.querySelector("guid")?.textContent?.trim() || "";
+
+                if (guid.startsWith("http")) link = guid;
+
+            }
+
+            // Unterstützt <description>, <summary> und <content>
+
+            const rawDesc =
+
+                item.querySelector("description")?.textContent ||
+
+                item.querySelector("summary")?.textContent ||
+
+                item.querySelector("content")?.textContent ||
+
+                "";
+
+            const description = stripAllMarkup(rawDesc);
+
+            // Unterstützt <pubDate>, <published> und <updated>
+
+            const pubDateRaw =
+
+                item.querySelector("pubDate")?.textContent ||
+
+                item.querySelector("published")?.textContent ||
+
+                item.querySelector("updated")?.textContent ||
+
+                "";
+
+            const uniqueKey = (link || title).toLowerCase();
+
             if (seen.has(uniqueKey)) return;
+
             seen.add(uniqueKey);
 
             let formattedDate = pubDateRaw;
+
             if (pubDateRaw) {
+
                 const d = new Date(pubDateRaw);
+
                 if (!isNaN(d)) {
+
                     formattedDate = d.toLocaleString("de-DE", {
+
                         day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
+
                     }) + " Uhr";
+
                 }
+
             }
 
             const row = document.createElement("div");
+
             row.className = "feed-item";
 
             const metaDiv = document.createElement("div");
+
             metaDiv.className = "item-meta";
+
             metaDiv.textContent = formattedDate;
 
             const titleDiv = document.createElement("div");
+
             titleDiv.className = "item-title";
-            const a = document.createElement("a");
-            a.href = link;
-            a.target = "_blank";
-            a.rel = "noopener";
-            a.textContent = title;
-            titleDiv.appendChild(a);
+
+            if (link) {
+
+                const a = document.createElement("a");
+
+                a.href = link;
+
+                a.target = "_blank";
+
+                a.rel = "noopener noreferrer";
+
+                a.textContent = title;
+
+                titleDiv.appendChild(a);
+
+            } else {
+
+                titleDiv.textContent = title;
+
+            }
 
             row.appendChild(metaDiv);
+
             row.appendChild(titleDiv);
 
             if (description) {
+
                 const descP = document.createElement("p");
+
                 descP.className = "item-desc";
+
                 descP.textContent = description;
+
                 row.appendChild(descP);
+
+            }
+
+            // Zusätzlicher gut sichtbarer Link unter dem Text
+
+            if (link) {
+
+                const readMore = document.createElement("a");
+
+                readMore.href = link;
+
+                readMore.target = "_blank";
+
+                readMore.rel = "noopener noreferrer";
+
+                readMore.textContent = "Artikel im Browser öffnen ↗";
+
+                readMore.style.cssText = "display:inline-block; margin-top:8px; font-size:0.85rem; font-weight:600; color:var(--accent); text-decoration:none;";
+
+                row.appendChild(readMore);
+
             }
 
             feedEl.appendChild(row);
+
             renderedCount++;
+
         });
 
+        statusEl.style.display = renderedCount === 0 ? "block" : "none";
+
         if (renderedCount === 0) {
-            statusEl.style.display = "block";
+
             statusEl.textContent = "Aktuell sind keine freigegebenen Artikel vorhanden.";
-        } else {
-            statusEl.style.display = "none";
+
         }
+
     }
 
+
     async function fetchFromMake(manualClick = false) {
+
         const webhookUrl = localStorage.getItem(URL_KEY);
+
         const statusEl = document.getElementById("status");
+
         const lastFetch = parseInt(localStorage.getItem(TIME_KEY) || "0", 10);
+
         const minutesPassed = (Date.now() - lastFetch) / 60000;
 
         if (!webhookUrl) {
+
             statusEl.style.display = "block";
+
             statusEl.textContent = "Bitte trage oben in das Feld deinen Make-Webhook ein.";
+
             toggleSettings(true);
+
             return;
+
         }
 
         if (minutesPassed < COOLDOWN_MINUTES && localStorage.getItem(CACHE_KEY)) {
+
             if (manualClick) {
+
                 const wait = Math.ceil(COOLDOWN_MINUTES - minutesPassed);
+
                 alert(`Credit-Schutz aktiv: Letzter Abruf war vor ${Math.floor(minutesPassed)} Min. Nächster Abruf in ${wait} Min. möglich.`);
+
             }
+
             return;
+
         }
 
         const btn = document.getElementById("refreshBtn");
+
         btn.disabled = true;
+
         btn.textContent = "Lädt...";
 
         try {
+
             const response = await fetch(webhookUrl);
+
             if (!response.ok) throw new Error("Fehler beim Abrufen");
+
             const xmlText = await response.text();
 
             localStorage.setItem(CACHE_KEY, xmlText);
+
             localStorage.setItem(TIME_KEY, Date.now().toString());
+
             updateSyncLabel();
+
             renderXml(xmlText);
+
         } catch (error) {
+
             statusEl.style.display = "block";
+
             statusEl.textContent = "Fehler: " + error.message;
+
         } finally {
+
             btn.disabled = false;
+
             btn.textContent = "Aktualisieren";
+
         }
+
     }
 
     function updateSyncLabel() {
+
         const lastFetch = parseInt(localStorage.getItem(TIME_KEY) || "0", 10);
+
         if (!lastFetch) return;
+
         const d = new Date(lastFetch);
+
         document.getElementById("lastSync").textContent =
+
             "Stand: " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr (aus Cache)";
+
     }
 
     applyTheme(localStorage.getItem(THEME_KEY) || "blue");
 
     const savedUrl = localStorage.getItem(URL_KEY);
+
     if (!savedUrl) {
+
         toggleSettings(true);
+
     } else {
+
         toggleSettings(false);
+
     }
 
     const cachedXml = localStorage.getItem(CACHE_KEY);
+
     if (cachedXml) {
+
         renderXml(cachedXml);
+
         updateSyncLabel();
+
         fetchFromMake(false);
+
     } else if (savedUrl) {
+
         fetchFromMake(false);
+
     }
+
 </script>
 
 </body>
+
 </html>

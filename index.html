@@ -452,35 +452,65 @@
 
     }
 
-    function renderXml(xmlText) {
+        function renderXml(xmlText) {
 
         const statusEl = document.getElementById("status");
 
         const feedEl = document.getElementById("feed");
 
-        // Falls doppelt verpackt, entpacken
+        // 1. Falls doppelt/dreifach maskiert (&lt;item&gt;), komplett entpacken
 
         let raw = xmlText.trim();
 
-        if (raw.includes("&lt;")) {
+        const dec = document.createElement("textarea");
 
-            const dec = document.createElement("textarea");
+        for (let i = 0; i < 3; i++) {
 
-            dec.innerHTML = raw;
+            if (raw.includes("&lt;")) {
 
-            raw = dec.value;
+                dec.innerHTML = raw;
+
+                raw = dec.value;
+
+            }
 
         }
 
-        // Alle <item> oder <entry> Blöcke direkt per Regex extrahieren
+        // 2. Falls Make JSON schickt, auspacken
 
-        let blocks = raw.match(/<item[\s\S]*?<\/item>/gi) || [];
+        if (raw.startsWith("{")) {
+
+            try {
+
+                const json = JSON.parse(raw);
+
+                raw = json.body || json.data || json.xml || raw;
+
+            } catch (e) {}
+
+        }
+
+        // 3. NUR <item> oder <entry> Blöcke holen (niemals den <channel>-Kopf!)
+
+        let blocks = raw.match(/<item\b[\s\S]*?<\/item>/gi) || [];
 
         if (blocks.length === 0) {
 
-            blocks = raw.match(/<entry[\s\S]*?<\/entry>/gi) || [];
+            blocks = raw.match(/<entry\b[\s\S]*?<\/entry>/gi) || [];
 
         }
+
+        // Falls ein äußeres Wrapper-Item existiert, das selbst wieder <item> enthält, nur die inneren nehmen
+
+        const innerBlocks = blocks.filter(b => {
+
+            const inner = b.slice(5);
+
+            return !/<item\b/i.test(inner) && !/<entry\b/i.test(inner);
+
+        });
+
+        if (innerBlocks.length > 0) blocks = innerBlocks;
 
         feedEl.innerHTML = "";
 
@@ -488,7 +518,7 @@
 
             statusEl.style.display = "block";
 
-            statusEl.textContent = "Aktuell sind keine freigegebenen Artikel vorhanden.";
+            statusEl.textContent = "Keine einzelnen Artikel (<item>) im Feed gefunden.";
 
             return;
 
@@ -523,6 +553,10 @@
                 extractTag(block, "updated")
 
             );
+
+            // Den Feed-Kopf sicherheitshalber überspringen, falls er fälschlich als Item auftaucht
+
+            if (title === "Nachrichten 24h" && description === "Zeitverzoegerter Feed") return;
 
             const uniqueKey = (link || title).toLowerCase();
 
@@ -568,7 +602,7 @@
 
             titleDiv.className = "item-title";
 
-            if (link) {
+            if (link && !link.includes("https://make.com")) {
 
                 const a = document.createElement("a");
 
@@ -600,7 +634,7 @@
 
             }
 
-            if (link) {
+            if (link && !link.includes("https://make.com")) {
 
                 const readMore = document.createElement("a");
 
